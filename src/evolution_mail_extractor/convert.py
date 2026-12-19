@@ -317,12 +317,11 @@ def import_external(source, destination, dialect):
                 pattern = br'(?m)^>(>*From )' if dialect == 'mboxrd' else br'(?m)^>(From )'
                 raw = re.sub(pattern, br'\1', raw)
                 message = mailbox.mboxMessage(raw)
-                try:
-                    status = int(message.get('X-Mozilla-Status', '0'), 16)
-                except ValueError:
-                    status = 0
+                # Invalid bytes can produce a Header object instead of a string.
+                value = str(message.get('X-Mozilla-Status', '')).strip()
+                status = int(value, 16) if re.fullmatch(r'[0-9a-fA-F]+', value) else 0
                 flags = ''.join(flag for bit, flag in ((1, 'S'), (2, 'R'), (4, 'F')) if status & bit)
-                if 'R' in message.get('Status', '') and 'S' not in flags:
+                if 'R' in str(message.get('Status', '')) and 'S' not in flags:
                     flags += 'S'
                 state = 'cur' if flags else 'new'
                 filename = uuid.uuid4().hex + ':2,' + ''.join(sorted(flags))
