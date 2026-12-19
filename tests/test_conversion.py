@@ -83,6 +83,23 @@ class ConversionTests(unittest.TestCase):
         self.assertTrue(messages[0].name.endswith(':2,FRS'))
         self.assertIn(b'\nFrom escaped\n>From quoted', messages[0].read_bytes())
 
+    def test_external_malformed_status_does_not_stop_import(self):
+        box = self.base / 'Inbox'
+        separator = b'From sender Thu Jan  1 00:00:00 1970\n'
+        box.write_bytes(b''.join(
+            separator + headers + b'\n\nbody\n\n'
+            for headers in (
+                b'X-Mozilla-Status: \xff\nStatus: RO',
+                b'X-Mozilla-Status: 0004\nStatus: \xff',
+                b'X-Mozilla-Status: -1',
+                b'X-Mozilla-Status: 0002',
+            )
+        ))
+        out = self.base / 'import'
+        self.assertEqual(convert(box, out, 'to-maildir', 'mboxrd'), (1, 4))
+        self.assertCountEqual([p.name.split(':2,')[1] for p in (out / 'cur').iterdir()], ['S', 'F', 'R'])
+        self.assertEqual(len(list((out / 'new').iterdir())), 1)
+
     def test_manifest_path_traversal(self):
         self.sample()
         out = self.base / 'export'
